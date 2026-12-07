@@ -39,7 +39,7 @@ html,body{margin:0;height:100%;background:#05080f;color:var(--ink);font:500 15px
 .chip.bad{background:var(--red)}.chip.good{background:#22b865;color:#03130a}.chip.sh{background:#7fd3ff;color:#04121c}
 #feed{position:absolute;left:10px;top:162px;width:60%;display:flex;flex-direction:column;gap:5px;pointer-events:none}
 .msg{padding:6px 10px;font-size:13px;border-left:4px solid var(--sign);border-radius:10px;animation:in .3s cubic-bezier(.2,.9,.3,1.3);transition:opacity .6s}
-.msg.bad{border-left-color:var(--red)}.msg.good{border-left-color:#22b865}
+.msg.bad{border-left-color:var(--red)}.msg.chat{border-left-color:#fff;font-weight:700}.msg.good{border-left-color:#22b865}
 @keyframes in{from{transform:translateX(-24px);opacity:0}}
 #tops{position:absolute;right:10px;top:162px;width:35%;padding:8px 10px;font-size:12px;pointer-events:none}
 #tops h4{margin:0 0 1px;font-size:11px;color:var(--sign);font-weight:700}
@@ -60,7 +60,7 @@ html,body{margin:0;height:100%;background:#05080f;color:var(--ink);font:500 15px
 </div>
 <div id="feed"></div>
 <style>#live{font-weight:700;margin:0 0 6px}#live.ok{color:#5cff9a}</style>
-<div id="tops" class="glass"><p id="live" style="display:none">Łączę…</p><h4>Top pomocnik</h4><p id="tHelp">—</p><h4>Top troll</h4><p id="tTroll">—</p><h4>Na szlaku</h4><p id="tCount">0 turystów</p></div>
+<div id="tops" class="glass"><p id="live" style="display:none">Łączę…</p><h4>Top pomocnik</h4><p id="tHelp">—</p><h4>Top troll</h4><p id="tTroll">—</p><h4>Ogląda / na szlaku</h4><p><span id="tView">–</span> / <span id="tCount">0</span></p></div>
 <div id="banner"><small id="bSmall"></small><b id="bBig"></b></div>
 
 <style>
@@ -136,6 +136,12 @@ const GIFTS={ // klucze = angielskie nazwy prezentów z TikTok API
   'Galaxy':        {name:'Galaktyka',   kind:'jump',  val:400,bad:0, txt:'rakieta +400 m'}
 };
 const SHARE_BONUS=25, FOLLOW_BONUS=12;
+const NPC_STAY_MIN=12; // ile minut turysta zostaje na szlaku od ostatniej aktywności widza (wejście, tap, komentarz, prezent)
+// Rozpoznawanie prezentów: po nazwie (ang. i pol.), po numerze, a nieznane — po wartości w monetach
+const GIFT_ALIAS={'rose':'Rose','róża':'Rose','roza':'Rose','różyczka':'Rose','tiktok':'TikTok','ice cream cone':'Ice Cream Cone','ice cream':'Ice Cream Cone','lody':'Ice Cream Cone','rożek lodowy':'Ice Cream Cone','doughnut':'Doughnut','donut':'Doughnut','pączek':'Doughnut','finger heart':'Finger Heart','serduszko':'Finger Heart','serce z palców':'Finger Heart','perfume':'Perfume','perfumy':'Perfume','hand hearts':'Hand Hearts','serce z dłoni':'Hand Hearts','dłonie-serce':'Hand Hearts','galaxy':'Galaxy','galaktyka':'Galaxy'};
+const GIFT_IDS={5655:'Rose',5269:'TikTok',5827:'Ice Cream Cone',5879:'Doughnut',5487:'Finger Heart',5658:'Perfume',5660:'Hand Hearts',11046:'Galaxy'};
+function resolveGift(e){const raw=String(e.gift||'').trim(),low=raw.toLowerCase();if(GIFTS[raw])return raw;if(GIFT_ALIAS[low])return GIFT_ALIAS[low];if(GIFT_IDS[e.giftId])return GIFT_IDS[e.giftId];
+  const d=+e.diamonds||0;return d>=1000?'Galaxy':d>=100?'Hand Hearts':d>=20?'Perfume':'Finger Heart'}
 const SERVER_URL=''; // wklej adres serwera z Render, np. 'wss://moja-gra.onrender.com' (albo dopisz ?ws=... do linku)
 // Etapy: sky = [góra nieba, horyzont], sun = [wysokość słońca 0-1, kolor], fog = gęstość mgły
 const STAGES=[
@@ -555,22 +561,23 @@ function renderTops(){let bh=null,bt=null;for(const k in stats){if(!bh||stats[k]
 let bannerT=0;function banner(a,b){$('bSmall').textContent=a;$('bBig').textContent=b;$('banner').classList.add('show');clearTimeout(bannerT);bannerT=setTimeout(()=>$('banner').classList.remove('show'),3200)}
 function setSay(n,line){if(n.bub){n.g.remove(n.bub);n.bub.material.map.dispose();n.bub.material.dispose()}n.bub=sprite([line.slice(0,34)],{bg:'#ffffff',fg:'#111',fs:40},.42);n.bub.position.y=2.95;n.g.add(n.bub);n.st=5}
 function spawnNpc(nick,line){
-  let n=npcs.find(o=>o.nick===nick);if(n){setSay(n,line);return}
+  let n=npcs.find(o=>o.nick===nick);if(n){n.act=performance.now();setSay(n,line);return}
   const hv=[...nick].reduce((a,c)=>a*31+c.charCodeAt(0)|0,7)>>>0;
-  n={nick,s:s+45+Math.random()*45,v:-(1.4+Math.random()*1.2),side:Math.random()<.5?-1:1,g:makePerson(hv%360,hv%4,0),ph:Math.random()*6};
+  n={nick,s:camS+14+Math.random()*22,off:6+Math.random()*30,offT:15+Math.random()*25,act:performance.now(),side:Math.random()<.5?-1:1,g:makePerson(hv%360,hv%4,0),ph:Math.random()*6};
   const tag=sprite([nick],{},.36);tag.position.y=2.4;n.g.add(tag);scene.add(n.g);setSay(n,line);npcs.push(n);
-  if(npcs.length>30)removeNpc(0);$('tCount').textContent=npcs.length+' turystów';
+  if(npcs.length>30){let k=0;npcs.forEach((o,i)=>{if(o.act<npcs[k].act)k=i});removeNpc(k)}$('tCount').textContent=npcs.length;
 }
-function removeNpc(i){const n=npcs[i];scene.remove(n.g);n.g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.isSprite){o.material.map.dispose();o.material.dispose()}});npcs.splice(i,1);$('tCount').textContent=npcs.length+' turystów'}
+function touchNpc(nick){const n=npcs.find(o=>o.nick===nick);if(n)n.act=performance.now();else spawnNpc(nick,'Tap tap tap!')}
+function removeNpc(i){const n=npcs[i];scene.remove(n.g);n.g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.isSprite){o.material.map.dispose();o.material.dispose()}});npcs.splice(i,1);$('tCount').textContent=npcs.length}
 
 // ===== WEJŚCIE ZDARZEŃ Z LIVE: window.liveEvent({type,nick,gift,count,text}) =====
 function liveEvent(e){
   const nick=String(e.nick||'widz').slice(0,20),cnt=clamp(e.count|0||1,1,99);if(won)return;
   const hp=hero.position.clone().add(new T3.Vector3(0,1.5,0));
   if(e.type==='join'){sfx('join');spawnNpc(nick,GREET[Math.random()*GREET.length|0]);say(nick+' wchodzi na szlak!')}
-  else if(e.type==='like'){const n=e.count|0||1;likes+=n;likeAcc+=n;puff(hp,TX.heart,0xffffff,Math.min(10,1+n/12|0),3,.35,1.6,-1);sfx('like');
+  else if(e.type==='like'){const n=e.count|0||1;likes+=n;likeAcc+=n;puff(hp,TX.heart,0xffffff,Math.min(10,1+n/12|0),3,.35,1.6,-1);sfx('like');touchNpc(nick);
     while(likeAcc>=LIKES_FOR_MUD){likeAcc-=LIKES_FOR_MUD;addFx('slow',.45,10,'Błoto od tapów',1);sfx('mud');flash('#6b4220',.3);shake=.3;say(LIKES_FOR_MUD+' tapów — wpadam w błoto!','bad')}}
-  else if(e.type==='gift'){const g=GIFTS[e.gift];if(!g){say(nick+' wysłał '+e.gift+' — dziękuję!','good');credit(nick,1,cnt);return}
+  else if(e.type==='gift'){const key=resolveGift(e),g=GIFTS[key],shown=e.gift&&e.gift!==key&&!GIFT_ALIAS[String(e.gift).toLowerCase()]?' ('+e.gift+')':'';e.gift=key;
     for(let i=0;i<cnt;i++){
       if(g.kind==='slide'){if(has('shield')){say('Tarcza! '+g.name+' nie działa','good');break}slideLeft+=g.val}
       else if(g.kind==='stop')addFx('stop',0,g.val,g.name+' — przerwa',1);
@@ -581,14 +588,14 @@ function liveEvent(e){
     }
     if(!(g.kind==='slide'&&has('shield')))giftVfx(g.kind,e.gift);
     credit(nick,!g.bad,cnt);spawnNpc(nick,g.bad?'Hehe, '+g.name.toLowerCase()+'!':'Trzymaj, pomagam!');
-    say(nick+': '+g.name+(cnt>1?' ×'+cnt:'')+' — '+g.txt,g.bad?'bad':'good')}
+    say(nick+': '+g.name+shown+(cnt>1?' ×'+cnt:'')+' — '+g.txt,g.bad?'bad':'good')}
   else if(e.type==='follow'){s=Math.min(GOAL-1,s+FOLLOW_BONUS);sfx('coin');for(let i=0;i<20;i++)part(hp.clone(),rv(8).add(new T3.Vector3(0,3,0)),TXV.star,0xffd23a,.3,.3,1.5,5,1);spawnNpc(nick,'Obserwuję!');say('Dzięki za follow, '+nick+'! +'+FOLLOW_BONUS+' m','good')}
   else if(e.type==='share'){s=Math.min(GOAL-1,s+SHARE_BONUS);sfx('coin');sfx('turbo');fovKick=8;beam(hero.position,0x5cff9a);addFx('turbo',1.8,4,'Turbo z udostępnienia',0);say(nick+' udostępnił live! +'+SHARE_BONUS+' m','good')}
-  else if(e.type==='chat'){sfx('chat');spawnNpc(nick,String(e.text||'').slice(0,40)||'…')}
+  else if(e.type==='chat'){sfx('chat');say(nick+': '+String(e.text||'').slice(0,60),'chat');spawnNpc(nick,String(e.text||'').slice(0,40)||'…')}
 }
 window.liveEvent=liveEvent;
 try{const u=new URLSearchParams(location.search).get('ws')||SERVER_URL;if(u){const st=$('live');st.style.display='block';const go=()=>{let ws;try{ws=new WebSocket(u)}catch(e){st.textContent='Brak połączenia';return}
-  ws.onmessage=m=>{try{const d=JSON.parse(m.data);if(d.type==='status'){st.textContent=d.live?'● LIVE połączony':'○ Serwer czeka na live';st.className=d.live?'ok':'';return}liveEvent(d)}catch(e){}};
+  ws.onmessage=m=>{try{const d=JSON.parse(m.data);if(d.type==='viewers'){$('tView').textContent=d.count;return}if(d.type==='status'){st.textContent=d.live?'● LIVE połączony':'○ Serwer czeka na live';st.className=d.live?'ok':'';return}liveEvent(d)}catch(e){}};
   ws.onopen=()=>{st.textContent='○ Serwer połączony';say('Połączono z serwerem','good')};ws.onclose=()=>{st.textContent='Łączę ponownie…';st.className='';setTimeout(go,3000)}};go()}}catch(e){}
 
 // ---- atmosfera zależna od miejsca ----
@@ -659,8 +666,11 @@ function frame(now){
   for(const e of EGGS){const near=e.s>camS-30&&e.s<camS+380;if(near&&!e.obj)e.obj=makeSign(e);else if(!near&&e.obj){disposeGroup(e.obj);e.obj=null}
     if(e.obj&&e.obj.userData.flag)e.obj.userData.flag.forEach((f,k)=>f.rotation.y=Math.sin(now/300+k)*.25)}
   // turyści
-  for(let i=npcs.length-1;i>=0;i--){const n=npcs[i];n.s+=n.v*dt;n.st-=dt;const p=P(n.s),tt=tang(n.s);n.g.position.set(p.x+tt.z*.75*n.side,p.y,p.z-tt.x*.75*n.side);n.g.rotation.y=heading(n.s)+Math.PI;animPerson(n.g,now/180+n.ph,1);n.g.userData.helm.visible=space;
-    if(n.bub)n.bub.visible=n.st>0;if(n.s<camS-60)removeNpc(i)}
+  for(let i=npcs.length-1;i>=0;i--){const n=npcs[i];n.st-=dt;n.offT-=dt;if(n.offT<0){n.off=4+Math.random()*34;n.offT=15+Math.random()*30}
+    const want=camS+n.off,diff=want-n.s;if(Math.abs(diff)>90){n.s=want-Math.sign(diff)*20}
+    const sp=clamp(diff*.6,-3,BASE_SPEED*2.4);n.s+=sp*dt;n.wt=(n.wt||0)+dt*Math.abs(sp)*2.6;
+    const p=P(n.s),tt=tang(n.s);n.g.position.set(p.x+tt.z*.75*n.side,p.y,p.z-tt.x*.75*n.side);n.g.rotation.y=heading(n.s)+(sp<-.2?Math.PI:0);animPerson(n.g,n.wt+n.ph,clamp(Math.abs(sp)/1.5,0,1));n.g.userData.helm.visible=space;
+    if(n.bub)n.bub.visible=n.st>0;if(now-n.act>NPC_STAY_MIN*60000)removeNpc(i)}
   // cząsteczki
   for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.l-=dt;if(q.l<=0){scene.remove(q.sp);q.sp.material.dispose();parts.splice(i,1);continue}q.v.y-=q.g*dt;q.sp.position.addScaledVector(q.v,dt);if(q.spin)q.sp.material.rotation+=q.spin*dt;q.sp.material.opacity=Math.min(1,q.l/q.max*1.5)}
   R.render(scene,cam);
