@@ -575,7 +575,7 @@ function liveEvent(e){
   const nick=String(e.nick||'widz').slice(0,20),cnt=clamp(e.count|0||1,1,99);if(won)return;
   const hp=hero.position.clone().add(new T3.Vector3(0,1.5,0));
   if(e.type==='join'){sfx('join');spawnNpc(nick,GREET[Math.random()*GREET.length|0]);say(nick+' wchodzi na szlak!')}
-  else if(e.type==='like'){const n=e.count|0||1;likes+=n;likeAcc+=n;puff(hp,TX.heart,0xffffff,Math.min(10,1+n/12|0),3,.35,1.6,-1);sfx('like');touchNpc(nick);
+  else if(e.type==='like'){const n=e.count|0||1;likes+=n;likeAcc+=n;if(e.total>likes)likes=e.total|0;puff(hp,TX.heart,0xffffff,Math.min(10,1+n/12|0),3,.35,1.6,-1);sfx('like');touchNpc(nick);
     while(likeAcc>=LIKES_FOR_MUD){likeAcc-=LIKES_FOR_MUD;addFx('slow',.45,10,'Błoto od tapów',1);sfx('mud');flash('#6b4220',.3);shake=.3;say(LIKES_FOR_MUD+' tapów — wpadam w błoto!','bad')}}
   else if(e.type==='gift'){const key=resolveGift(e),g=GIFTS[key],shown=e.gift&&e.gift!==key&&!GIFT_ALIAS[String(e.gift).toLowerCase()]?' ('+e.gift+')':'';e.gift=key;
     for(let i=0;i<cnt;i++){
