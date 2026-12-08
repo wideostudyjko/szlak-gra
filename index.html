@@ -136,9 +136,9 @@ const GIFTS={ // klucze = angielskie nazwy prezentów z TikTok API
   'Galaxy':        {name:'Galaktyka',   kind:'jump',  val:400,bad:0, txt:'rakieta +400 m'}
 };
 const SHARE_BONUS=25, FOLLOW_BONUS=12;
-const GAME_VERSION='v3.6';
+const GAME_VERSION='v3.7';
 const MAX_TOURISTS=20; // ilu turystów naraz w 3D (więcej = ryzyko zacinania); reszta widzów i tak się liczy
-const READ_CHAT=true;  // lektor czyta komentarze na głos
+const READ_CHAT=false; // lektor wyłączony — na iPhonie przerywał muzykę
 const SHOW_GIFT_EFFECTS=false; // false = pasek po lewej tylko dziękuje za prezent, bez opisu co robi (bezpieczniej wg zasad TikToka)
 const NPC_STAY_MIN=12; // ile minut turysta zostaje na szlaku od ostatniej aktywności widza (wejście, tap, komentarz, prezent)
 // Rozpoznawanie prezentów: po nazwie (ang. i pol.), po numerze, a nieznane — po wartości w monetach
@@ -582,7 +582,8 @@ function say(text,cls){const d=document.createElement('div');d.className='msg gl
 function credit(nick){const st=stats[nick]||(stats[nick]={h:0,t:0});st.h++;renderTops()}
 function renderTops(){const top=Object.entries(stats).sort((a,b)=>b[1].h-a[1].h).filter(x=>x[1].h>0);$('tHelp').textContent=top[0]?top[0][0]+' ('+top[0][1].h+')':'—';$('tTroll').textContent=top[1]?top[1][0]+' ('+top[1][1].h+')':'';}
 let bannerT=0;function banner(a,b){$('bSmall').textContent=a;$('bBig').textContent=b;$('banner').classList.add('show');clearTimeout(bannerT);bannerT=setTimeout(()=>$('banner').classList.remove('show'),3200)}
-function setSay(n,line){if(n.bub){n.g.remove(n.bub);n.bub.material.map.dispose();n.bub.material.dispose()}n.bub=sprite([line.slice(0,34)],{bg:'#ffffff',fg:'#111',fs:40},.42);n.bub.position.y=2.95;n.g.add(n.bub);n.st=5}
+function setSay(n,line){if(n.bub){n.g.remove(n.bub);n.bub.material.map.dispose();n.bub.material.dispose()}const w=line.split(/\s+/),L=[''];for(const x of w){if((L[L.length-1]+' '+x).trim().length>24&&L[L.length-1]){if(L.length===2){L[1]+='…';break}L.push(x)}else L[L.length-1]=(L[L.length-1]+' '+x).trim()}
+  n.bub=sprite(L.map(x=>x.slice(0,28)),{bg:'#ffffff',fg:'#111',fs:40},.52*L.length+.08);n.bub.position.y=2.75+.3*L.length;n.g.add(n.bub);n.st=7}
 function spawnNpc(nick,line){
   let n=npcs.find(o=>o.nick===nick);if(n){n.act=performance.now();setSay(n,line);return}
   let hv=[...nick].reduce((a,c)=>Math.imul(a^c.charCodeAt(0),16777619),2166136261);hv^=hv>>>13;hv=Math.imul(hv,2246822507);hv=(hv^hv>>>16)>>>0;
@@ -614,7 +615,7 @@ function liveEvent(e){
     say(nick+': '+g.name+shown+(cnt>1?' ×'+cnt:'')+(SHOW_GIFT_EFFECTS?' — '+g.txt:' — dziękuję!'),SHOW_GIFT_EFFECTS?(g.bad?'bad':'good'):'good')}
   else if(e.type==='follow'){s=Math.min(GOAL-1,s+FOLLOW_BONUS);sfx('coin');for(let i=0;i<20;i++)part(hp.clone(),rv(8).add(new T3.Vector3(0,3,0)),TXV.star,0xffd23a,.3,.3,1.5,5,1);spawnNpc(nick,'Obserwuję!');say('Dzięki za follow, '+nick+'! +'+FOLLOW_BONUS+' m','good')}
   else if(e.type==='share'){s=Math.min(GOAL-1,s+SHARE_BONUS);sfx('coin');sfx('turbo');fovKick=8;beam(hero.position,0x5cff9a);addFx('turbo',1.8,4,'Turbo z udostępnienia',0);say(nick+' udostępnił live! +'+SHARE_BONUS+' m','good')}
-  else if(e.type==='chat'){const txt=String(e.text||'').trim();if(!txt)return;sfx('chat');credit(nick);say(nick+': '+txt.slice(0,60),'chat');readChat(nick,txt);spawnNpc(nick,txt.slice(0,40))}
+  else if(e.type==='chat'){const txt=String(e.text||'').trim();if(!txt)return;sfx('chat');credit(nick);say(nick+': '+txt.slice(0,60),'chat');spawnNpc(nick,txt.slice(0,60));const cn=npcs.find(o=>o.nick===nick);if(cn){cn.off=3+Math.random()*4;cn.offT=10}}
 }
 window.liveEvent=liveEvent;
 try{const u=new URLSearchParams(location.search).get('ws')||SERVER_URL;if(u){const st=$('live');st.style.display='block';const go=()=>{let ws;try{ws=new WebSocket(u)}catch(e){st.textContent='Brak połączenia';return}
@@ -708,11 +709,11 @@ function frame(now){
 }
 
 // ticker zasad
-const RULES=['Wejdź na live — pojawisz się na szlaku ze swoim nickiem','Napisz komentarz — lektor przeczyta go na głos','Twój turysta idzie z nami, dopóki jesteś aktywny','Tapy i prezenty coś zmieniają w grze — sprawdź sam, co robią','Prezenty nie są potrzebne, żeby grać razem z nami','Cel: Księżyc! 6 etapów, schronisko co 1000 m','Udostępnij live znajomym — im więcej turystów, tym raźniej']
+const RULES=['Wejdź na live — pojawisz się na szlaku ze swoim nickiem','Napisz komentarz — twój turysta podbiegnie i powie to w grze','Twój turysta idzie z nami, dopóki jesteś aktywny','Tapy i prezenty coś zmieniają w grze — sprawdź sam, co robią','Prezenty nie są potrzebne, żeby grać razem z nami','Cel: Księżyc! 6 etapów, schronisko co 1000 m','Udostępnij live znajomym — im więcej turystów, tym raźniej']
 $('ver').textContent=GAME_VERSION;let ri=0;setInterval(()=>{$('ticker').textContent=RULES[++ri%RULES.length]},3500);
 
 // sterowanie
-addEventListener('pointerdown',()=>{aInit();ttsUnlock()},true);
+addEventListener('pointerdown',aInit,true);
 cv.addEventListener('pointerdown',()=>{holding=true;$('hint').style.opacity=0});
 addEventListener('pointerup',()=>holding=false);addEventListener('pointercancel',()=>holding=false);
 addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){holding=true;e.preventDefault()}});
